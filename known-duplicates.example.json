@@ -1,0 +1,1 @@
+[{"category":"Hardcoded Secret","evidence":"JWT_SECRET =","explanation":"Already known and tracked before this audit run; supplied via --known so the auditor deduplicates it instead of re-reporting it as new.","file":"config.py","line":18,"severity":"high","title":"Hardcoded JWT signing secret and payment API key in config.py"}]
