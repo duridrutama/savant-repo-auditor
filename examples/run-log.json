@@ -1,0 +1,31 @@
+{
+  "target": "demo-target",
+  "model": "subq-savant-1.4",
+  "via_helper": true,
+  "usage": {
+    "prompt_tokens": 15282,
+    "completion_tokens": 8584,
+    "total_tokens": 23866,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 6264
+    }
+  },
+  "finish_reason": "stop",
+  "duration_seconds": 145.4,
+  "stats": {
+    "files_bundled": 11,
+    "lines_bundled": 1408,
+    "bytes_bundled": 46996,
+    "files_skipped": 1,
+    "prompt_chars": 53503,
+    "candidates": 18,
+    "duplicates_removed": 1,
+    "after_dedup": 17,
+    "confirmed": 17,
+    "false_positive": 0,
+    "unverifiable": 0
+  }
+}

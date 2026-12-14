@@ -1,0 +1,313 @@
+{
+  "target": "demo-target",
+  "model": "subq-savant-1.4",
+  "via_helper": true,
+  "usage": {
+    "prompt_tokens": 15282,
+    "completion_tokens": 8584,
+    "total_tokens": 23866,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 6264
+    }
+  },
+  "finish_reason": "stop",
+  "duration_seconds": 145.4,
+  "stats": {
+    "files_bundled": 11,
+    "lines_bundled": 1408,
+    "bytes_bundled": 46996,
+    "files_skipped": 1,
+    "prompt_chars": 53503,
+    "candidates": 18,
+    "duplicates_removed": 1,
+    "after_dedup": 17,
+    "confirmed": 17,
+    "false_positive": 0,
+    "unverifiable": 0
+  },
+  "bundled_files": [
+    {
+      "path": "README.md",
+      "lines": 16,
+      "bytes": 541
+    },
+    {
+      "path": "admin.py",
+      "lines": 75,
+      "bytes": 2477
+    },
+    {
+      "path": "app.py",
+      "lines": 333,
+      "bytes": 12413
+    },
+    {
+      "path": "auth.py",
+      "lines": 170,
+      "bytes": 5413
+    },
+    {
+      "path": "config.py",
+      "lines": 39,
+      "bytes": 1366
+    },
+    {
+      "path": "db.py",
+      "lines": 325,
+      "bytes": 10146
+    },
+    {
+      "path": "files.py",
+      "lines": 56,
+      "bytes": 1711
+    },
+    {
+      "path": "payments.py",
+      "lines": 57,
+      "bytes": 1890
+    },
+    {
+      "path": "static/app.js",
+      "lines": 120,
+      "bytes": 3516
+    },
+    {
+      "path": "utils.py",
+      "lines": 83,
+      "bytes": 2563
+    },
+    {
+      "path": "views.py",
+      "lines": 134,
+      "bytes": 4960
+    }
+  ],
+  "skipped_files": [
+    {
+      "path": "PLANTED.md",
+      "reason": "excluded by --exclude"
+    }
+  ],
+  "findings": [
+    {
+      "title": "Session token signature is never verified",
+      "category": "Broken Authentication",
+      "severity": "critical",
+      "file": "auth.py",
+      "line": 80,
+      "evidence": "_header_b64, payload_b64, _signature_b64 = token.split(\".\")",
+      "explanation": "decode_session_token splits the token but discards the signature segment and only base64-decodes the payload plus an exp check. current_user() then trusts payload['sub'] to load the user, so anyone can craft `header.payload.anything` with an arbitrary `sub` (and `is_admin`) and be authenticated as any user, including an admin.",
+      "status": "confirmed",
+      "verification": "evidence matches auth.py:80 verbatim",
+      "code_line": "_header_b64, payload_b64, _signature_b64 = token.split(\".\")"
+    },
+    {
+      "title": "SQL injection in product search",
+      "category": "SQL Injection",
+      "severity": "critical",
+      "file": "db.py",
+      "line": 182,
+      "evidence": "\"SELECT * FROM products WHERE name LIKE '%\" + keyword + \"%'\"",
+      "explanation": "search_products concatenates the `q` and `category` request parameters directly into the SQL text, and app.search passes user input straight in. An attacker can inject `' UNION SELECT ...` or `' OR 1=1 --` to read arbitrary tables; no parameterization or escaping is applied.",
+      "status": "confirmed",
+      "verification": "evidence matches db.py:182 verbatim",
+      "code_line": "\"SELECT * FROM products WHERE name LIKE '%\" + keyword + \"%'\""
+    },
+    {
+      "title": "Arbitrary code execution via eval on discount formula",
+      "category": "Code Injection",
+      "severity": "critical",
+      "file": "app.py",
+      "line": 241,
+      "evidence": "result = eval(formula)",
+      "explanation": "The seller-supplied `formula` is passed to Python eval, so `__import__('os').system('id')` executes arbitrary code on the server. Being login-gated is no protection because any registered seller can exploit it.",
+      "status": "confirmed",
+      "verification": "evidence matches app.py:241 verbatim",
+      "code_line": "result = eval(formula)"
+    },
+    {
+      "title": "Insecure deserialization of workspace snapshot",
+      "category": "Insecure Deserialization",
+      "severity": "critical",
+      "file": "app.py",
+      "line": 252,
+      "evidence": "workspace = pickle.loads(base64.b64decode(blob))",
+      "explanation": "The `snapshot` field is base64-decoded and fed to pickle.loads, which runs arbitrary code during unpickling via `__reduce__`. Any logged-in user can achieve remote code execution by posting a crafted pickle.",
+      "status": "confirmed",
+      "verification": "evidence matches app.py:252 verbatim",
+      "code_line": "workspace = pickle.loads(base64.b64decode(blob))"
+    },
+    {
+      "title": "OS command injection in diagnostics ping",
+      "category": "Command Injection",
+      "severity": "critical",
+      "file": "admin.py",
+      "line": 59,
+      "evidence": "output = os.popen(\"ping -c 1 -W 2 \" + host).read()",
+      "explanation": "The `host` query parameter is concatenated into a shell command passed to os.popen, so `host=127.0.0.1; id` executes arbitrary commands. The endpoint is nominally admin-only but admin_required is bypassable with a header, and even intended admin input is unsanitized.",
+      "status": "confirmed",
+      "verification": "evidence matches admin.py:59 verbatim",
+      "code_line": "output = os.popen(\"ping -c 1 -W 2 \" + host).read()"
+    },
+    {
+      "title": "Admin authorization bypass via X-Admin header",
+      "category": "Broken Access Control",
+      "severity": "high",
+      "file": "admin.py",
+      "line": 19,
+      "evidence": "if request.headers.get(\"X-Admin\") == \"true\":",
+      "explanation": "admin_required grants access whenever the client sends `X-Admin: true`, a header fully controlled by the requester. Anyone can reach user deletion, order status changes, and the diagnostics command injection without being an admin.",
+      "status": "confirmed",
+      "verification": "evidence matches admin.py:19 verbatim",
+      "code_line": "if request.headers.get(\"X-Admin\") == \"true\":"
+    },
+    {
+      "title": "Path traversal in upload file download",
+      "category": "Path Traversal",
+      "severity": "high",
+      "file": "files.py",
+      "line": 42,
+      "evidence": "path = os.path.join(config.UPLOAD_DIR, name)",
+      "explanation": "resolve_upload joins the user-supplied `name` onto UPLOAD_DIR and only checks that the result is a file, with no canonicalization or containment check (unlike resolve_avatar). Requesting `name=../../etc/passwd` or an absolute path returns any readable file through the download route.",
+      "status": "confirmed",
+      "verification": "evidence matches files.py:42 verbatim",
+      "code_line": "path = os.path.join(config.UPLOAD_DIR, name)"
+    },
+    {
+      "title": "Server-side request forgery in image import",
+      "category": "SSRF",
+      "severity": "high",
+      "file": "app.py",
+      "line": 262,
+      "evidence": "with urllib.request.urlopen(url, timeout=10) as response:",
+      "explanation": "fetch_image calls urlopen on the seller-supplied `url` with no scheme or host validation. An attacker can target internal services or cloud metadata (e.g. http://169.254.169.254/) and the response is written to a served file, exfiltrating internal data.",
+      "status": "confirmed",
+      "verification": "evidence matches app.py:262 verbatim",
+      "code_line": "with urllib.request.urlopen(url, timeout=10) as response:"
+    },
+    {
+      "title": "IDOR on invoice download",
+      "category": "Broken Access Control",
+      "severity": "high",
+      "file": "app.py",
+      "line": 211,
+      "evidence": "if invoice is None or not invoice[\"pdf_path\"]:",
+      "explanation": "invoice_download serves the stored PDF for any invoice id to any logged-in user without checking that invoice['buyer_id'] matches the current user. Sequential ids let an attacker download every other buyer's invoice PDF.",
+      "status": "confirmed",
+      "verification": "evidence matches app.py:211 verbatim",
+      "code_line": "if invoice is None or not invoice[\"pdf_path\"]:"
+    },
+    {
+      "title": "IDOR on invoice detail page",
+      "category": "Broken Access Control",
+      "severity": "medium",
+      "file": "app.py",
+      "line": 203,
+      "evidence": "if invoice is None:",
+      "explanation": "invoice_detail returns any invoice by numeric id to any authenticated user, with no ownership check (contrast order_detail, which verifies buyer_id). Enumerating ids exposes other buyers' financial data.",
+      "status": "confirmed",
+      "verification": "evidence matches app.py:203 verbatim",
+      "code_line": "if invoice is None:"
+    },
+    {
+      "title": "Stored XSS in product comments",
+      "category": "Cross-Site Scripting (Stored)",
+      "severity": "high",
+      "file": "views.py",
+      "line": 70,
+      "evidence": "f\"<div class='comment-body'>{comment['body']}</div>\"",
+      "explanation": "Comment bodies are stored verbatim and rendered without escaping, unlike the author name which is escaped. Any logged-in user can post a script that executes for every visitor viewing the product page.",
+      "status": "confirmed",
+      "verification": "evidence matches views.py:70 verbatim",
+      "code_line": "f\"<div class='comment-body'>{comment['body']}</div>\""
+    },
+    {
+      "title": "Reflected XSS in search results",
+      "category": "Cross-Site Scripting (Reflected)",
+      "severity": "medium",
+      "file": "app.py",
+      "line": 53,
+      "evidence": "heading = \"<h1>Hasil pencarian untuk: \" + keyword + \"</h1>\"",
+      "explanation": "The `q` parameter is concatenated into an HTML heading and passed to search_page, which inserts heading_html unescaped into the page body. A payload like `<img src=x onerror=alert(1)>` executes in the victim's browser.",
+      "status": "confirmed",
+      "verification": "evidence matches app.py:53 verbatim",
+      "code_line": "heading = \"<h1>Hasil pencarian untuk: \" + keyword + \"</h1>\""
+    },
+    {
+      "title": "DOM XSS in welcome banner",
+      "category": "Cross-Site Scripting (DOM)",
+      "severity": "medium",
+      "file": "static/app.js",
+      "line": 17,
+      "evidence": "banner.innerHTML = \"<p>Selamat datang kembali, \" + name + \"!</p>\";",
+      "explanation": "The banner reads the URL fragment and assigns it into innerHTML after decodeURIComponent, so `/#welcome=<img src=x onerror=alert(1)>` runs script. No sanitization or textContent is used.",
+      "status": "confirmed",
+      "verification": "evidence matches static/app.js:17 verbatim",
+      "code_line": "banner.innerHTML = \"<p>Selamat datang kembali, \" + name + \"!</p>\";"
+    },
+    {
+      "title": "Open redirect after login",
+      "category": "Open Redirect",
+      "severity": "medium",
+      "file": "app.py",
+      "line": 119,
+      "evidence": "response = redirect(next_url)",
+      "explanation": "The `next` query parameter is passed straight to Flask's redirect with no allowlist check, so `next=https://evil.example` sends freshly authenticated users to an attacker site for phishing. A validation helper (is_safe_redirect_target) exists in utils but is not used here.",
+      "status": "confirmed",
+      "verification": "evidence matches app.py:119 verbatim",
+      "code_line": "response = redirect(next_url)"
+    },
+    {
+      "title": "Password hashing with unsalted MD5",
+      "category": "Weak Cryptography",
+      "severity": "high",
+      "file": "auth.py",
+      "line": 23,
+      "evidence": "return hashlib.md5(password.encode(\"utf-8\")).hexdigest()",
+      "explanation": "User passwords are hashed with fast, unsalted MD5, which is trivially cracked with rainbow tables or GPU brute force. A database leak exposes near-plaintext passwords; the strong PBKDF2 path is used only for admins.",
+      "status": "confirmed",
+      "verification": "evidence matches auth.py:23 verbatim",
+      "code_line": "return hashlib.md5(password.encode(\"utf-8\")).hexdigest()"
+    },
+    {
+      "title": "Predictable password-reset token",
+      "category": "Weak Randomness",
+      "severity": "high",
+      "file": "auth.py",
+      "line": 140,
+      "evidence": "token = str(random.randint(100000, 999999))",
+      "explanation": "Reset codes come from the Mersenne Twister `random` module and are only 6 digits (~900k values) with a one-hour TTL and no rate limiting. An attacker can predict or brute-force the code to take over an account.",
+      "status": "confirmed",
+      "verification": "evidence matches auth.py:140 verbatim",
+      "code_line": "token = str(random.randint(100000, 999999))"
+    },
+    {
+      "title": "Hardcoded payment gateway API key",
+      "category": "Hardcoded Secret",
+      "severity": "high",
+      "file": "config.py",
+      "line": 24,
+      "evidence": "PAYMENT_API_KEY = \"sk_live_51H7exampleTokokitaKeyDoNotUse42\"",
+      "explanation": "A live-format payment API key is embedded in source, exposing the payment account to anyone who can read the repo. It should be loaded from the environment like the webhook secret is.",
+      "status": "confirmed",
+      "verification": "evidence matches config.py:24 verbatim",
+      "code_line": "PAYMENT_API_KEY = \"sk_live_51H7exampleTokokitaKeyDoNotUse42\""
+    }
+  ],
+  "duplicates": [
+    {
+      "title": "Hardcoded JWT signing secret",
+      "category": "Hardcoded Secret",
+      "severity": "high",
+      "file": "config.py",
+      "line": 18,
+      "evidence": "JWT_SECRET = \"tokokita-prod-jwt-signing-secret-9f27c1\"",
+      "explanation": "The HS256 signing secret is committed in source, so anyone with repository access can forge session tokens. This compounds the fact that decode_session_token does not verify signatures at all.",
+      "duplicate_of": "Hardcoded JWT signing secret and payment API key in config.py",
+      "duplicate_source": "known-findings catalogue"
+    }
+  ]
+}
